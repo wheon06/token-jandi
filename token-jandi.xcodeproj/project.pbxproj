@@ -11,7 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		31545F332F7F48AE0061208D /* token-jandi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "token-jandi.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		31545F332F7F48AE0061208D /* Token Jandi.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Token Jandi.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		7A11E57E0000000000000002 /* token-jandiTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "token-jandiTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -72,7 +72,7 @@
 		31545F342F7F48AE0061208D /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				31545F332F7F48AE0061208D /* token-jandi.app */,
+				31545F332F7F48AE0061208D /* Token Jandi.app */,
 				7A11E57E0000000000000002 /* token-jandiTests.xctest */,
 			);
 			name = Products;
@@ -101,7 +101,7 @@
 				7A11E57E0000000000000032 /* libzstd */,
 			);
 			productName = "token-jandi";
-			productReference = 31545F332F7F48AE0061208D /* token-jandi.app */;
+			productReference = 31545F332F7F48AE0061208D /* Token Jandi.app */;
 			productType = "com.apple.product-type.application";
 		};
 		7A11E57E0000000000000001 /* token-jandiTests */ = {
@@ -501,7 +501,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.heeyeonlee.token-jandi";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = token_jandi;
+				PRODUCT_NAME = "Token Jandi";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -549,7 +550,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.heeyeonlee.token-jandi";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = token_jandi;
+				PRODUCT_NAME = "Token Jandi";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -597,7 +599,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.heeyeonlee.token-jandi";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = token_jandi;
+				PRODUCT_NAME = "Token Jandi";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG APP_STORE $(inherited)";
@@ -646,7 +649,8 @@
 				MACOSX_DEPLOYMENT_TARGET = 14.0;
 				MARKETING_VERSION = 1.5.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "com.heeyeonlee.token-jandi";
-				PRODUCT_NAME = "$(TARGET_NAME)";
+				PRODUCT_MODULE_NAME = token_jandi;
+				PRODUCT_NAME = "Token Jandi";
 				REGISTER_APP_GROUPS = YES;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "APP_STORE $(inherited)";
@@ -674,7 +678,7 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/token-jandi.app/Contents/MacOS/token-jandi";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Token Jandi.app/Contents/MacOS/Token Jandi";
 			};
 			name = "AppStore Debug";
 		};
@@ -694,7 +698,7 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/token-jandi.app/Contents/MacOS/token-jandi";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Token Jandi.app/Contents/MacOS/Token Jandi";
 			};
 			name = "AppStore Release";
 		};
@@ -714,7 +718,7 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/token-jandi.app/Contents/MacOS/token-jandi";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Token Jandi.app/Contents/MacOS/Token Jandi";
 			};
 			name = Debug;
 		};
@@ -734,7 +738,7 @@
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				SWIFT_VERSION = 5.0;
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/token-jandi.app/Contents/MacOS/token-jandi";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Token Jandi.app/Contents/MacOS/Token Jandi";
 			};
 			name = Release;
 		};

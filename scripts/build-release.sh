@@ -9,7 +9,7 @@ BUILD_DIR="build"
 ARCHIVE_PATH="${BUILD_DIR}/TokenJandi.xcarchive"
 EXPORT_PATH="${BUILD_DIR}/export"
 DIST_DIR="dist"
-BUNDLE_NAME="token-jandi"
+BUNDLE_NAME="Token Jandi"
 
 echo "=== Building ${APP_NAME} ==="
 
