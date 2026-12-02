@@ -1,5 +1,9 @@
 # Release Notes
 
+## 1.5.1 (Build 13)
+
+- Fixed the app showing up as `token-jandi` in Spotlight and the battery menu's "Using Significant Energy" list. The bundle is now built as `Token Jandi.app` (product name, `CFBundleName` and executable), matching the name on the App Store. The bundle identifier is unchanged, so usage data, the folder permission and the Claude limits bridge carry over. If you added the app to Login Items by hand, add it again after updating.
+
 ## 1.5.0 (Build 12)
 
 - Tabs now follow the question being asked: **Usage** (how much was used), **Limits** (how much is left) and Settings. The popover reopens on the tab you were last looking at.

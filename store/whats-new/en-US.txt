@@ -1,4 +1,1 @@
-• Tabs are now split into Usage and Limits: how much you used, and how much is left.
-• Switch between the heatmap, daily and monthly charts right on the Usage tab.
-• The Limits tab shows your Claude and Codex plans next to their limits.
-• The popover reopens on the tab you last used.
+• The app now shows up as Token Jandi, not token-jandi, in Spotlight and the battery menu.
