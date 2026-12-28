@@ -29,14 +29,15 @@ struct MenuBarPopoverView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.groupSpacing) {
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 TabButton(icon: "leaf.fill", title: L("tab.usage"), isSelected: currentTab == .usage) { select(.usage) }
                 TabButton(icon: "gauge.with.needle", title: L("tab.limits"), isSelected: currentTab == .limits) { select(.limits) }
                 TabButton(icon: "gearshape.fill", title: L("tab.settings"), isSelected: currentTab == .settings) { select(.settings) }
 
                 Spacer()
 
-                if currentTab != .settings {
+                // The first load has its own indicator below.
+                if currentTab != .settings && !viewModel.isLoadingWithoutData {
                     RefreshButton(viewModel: viewModel)
                 }
             }
@@ -62,7 +63,7 @@ struct MenuBarPopoverView: View {
             }
         }
         .padding(Theme.padding)
-        .frame(width: 380)
+        .frame(width: Theme.popoverWidth)
         .id(localization.selectedLanguage)
     }
 
@@ -95,7 +96,9 @@ struct RefreshButton: View {
         }
         .buttonStyle(.plain)
         .disabled(viewModel.isRefreshing)
+        .keyboardShortcut("r")
         .help(viewModel.isRefreshing ? L("action.refreshing") : L("action.refresh"))
+        .accessibilityLabel(L("action.refresh"))
     }
 }
 
@@ -104,19 +107,26 @@ struct TabButton: View {
     let title: String
     let isSelected: Bool
     let action: () -> Void
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: icon)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundColor(isSelected ? .primary : Color.secondary.opacity(0.6))
-                .frame(width: 28, height: 24)
-                .background(isSelected ? Theme.groupBackground : Color.clear)
-                .cornerRadius(6)
+            HStack(spacing: 5) {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .medium))
+                Text(title)
+                    .font(isSelected ? Theme.title : Theme.body)
+            }
+            .foregroundColor(isSelected || isHovered ? .primary : .secondary)
+            .padding(.horizontal, 9)
+            .frame(height: 26)
+            .background(isSelected ? Theme.selection : Color.clear)
+            .cornerRadius(7)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(title)
-        .accessibilityLabel(title)
+        .onHover { isHovered = $0 }
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -164,7 +174,7 @@ struct UsageContentView: View {
                     })
                 case .monthly:
                     BarChartView(data: viewModel.monthlyData.map {
-                        (label: $0.label, value: $0.tokens, detail: $0.label)
+                        (label: monthName($0.month), value: $0.tokens, detail: monthName($0.month))
                     })
                 }
             }
@@ -183,6 +193,14 @@ func usageDateString(_ date: Date) -> String {
     let formatter = DateFormatter()
     formatter.locale = LocalizationManager.shared.locale
     formatter.setLocalizedDateFormatFromTemplate("M d EEE")
+    return formatter.string(from: date)
+}
+
+/// "Dec" or "12월" in the selected language.
+func monthName(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.locale = LocalizationManager.shared.locale
+    formatter.setLocalizedDateFormatFromTemplate("MMM")
     return formatter.string(from: date)
 }
 
@@ -251,6 +269,7 @@ struct StatColumn: View {
                 .monospacedDigit()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -267,14 +286,36 @@ struct TextChoices<Value: Hashable>: View {
     var body: some View {
         HStack(spacing: 10) {
             ForEach(options, id: \.value) { option in
-                Button(action: { selection = option.value }) {
-                    Text(option.title)
-                        .font(.system(size: 11, weight: selection == option.value ? .semibold : .regular))
-                        .foregroundColor(selection == option.value ? .primary : .secondary)
+                TextChoice(title: option.title, isSelected: selection == option.value) {
+                    selection = option.value
                 }
-                .buttonStyle(.plain)
             }
         }
+    }
+}
+
+private struct TextChoice: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
+    @State private var isHovered = false
+
+    var body: some View {
+        Button(action: action) {
+            // The hidden bold copy reserves the width, so selecting never shifts the row.
+            ZStack {
+                Text(title).fontWeight(.semibold).hidden()
+                Text(title).fontWeight(isSelected ? .semibold : .regular)
+            }
+            .font(Theme.caption)
+            .foregroundColor(isSelected || isHovered ? .primary : .secondary)
+            // Larger target than the text, without changing the layout.
+            .contentShape(Rectangle().inset(by: -5))
+        }
+        .buttonStyle(.plain)
+        .onHover { isHovered = $0 }
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -367,32 +408,30 @@ struct AgentLimitsGroup<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        SectionGroup {
-            HStack(alignment: .firstTextBaseline) {
-                Text(name)
-                    .font(Theme.title)
-                Spacer()
-                if let plan {
-                    Text(plan)
-                        .font(Theme.caption)
-                        .foregroundColor(.secondary)
-                }
-            }
-            content()
-            if let capturedAt {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    if context.date.timeIntervalSince(capturedAt) > 3600 {
-                        Text(L("limit.asOf", limitDateString(capturedAt)))
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            SectionGroup {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(name)
+                        .font(Theme.title)
+                    Spacer()
+                    if let plan {
+                        Text(plan)
                             .font(Theme.caption)
                             .foregroundColor(.secondary)
                     }
+                }
+                content()
+                if let capturedAt, context.date.timeIntervalSince(capturedAt) > 3600 {
+                    Text(L("limit.asOf", limitDateString(capturedAt)))
+                        .font(Theme.caption)
+                        .foregroundColor(.secondary)
                 }
             }
         }
     }
 }
 
-/// `5h   ▮▮▮▯▯▯  23%   10/24 02:00`
+/// Window and time until its reset on the left, how much of it is used on the right.
 struct LimitRow: View {
     let name: String
     let window: RateLimitWindow
@@ -407,8 +446,9 @@ struct LimitRow: View {
                 percentText: percentString(percent),
                 caption: window.hasReset(at: context.date)
                     ? L("limit.resetDone")
-                    : limitDateString(window.resetsAt)
+                    : resetCaption(window.resetsAt, now: context.date)
             )
+            .help(limitDateString(window.resetsAt))
         }
     }
 }
@@ -417,12 +457,15 @@ struct SpendLimitRow: View {
     let spendLimit: SpendLimitStatus
 
     var body: some View {
-        LimitRowLayout(
-            name: L("spendLimit.title", periodTitle),
-            fraction: spendLimit.usedPercent / 100,
-            percentText: percentString(spendLimit.usedPercent),
-            caption: caption
-        )
+        TimelineView(.periodic(from: .now, by: 60)) { context in
+            LimitRowLayout(
+                name: L("spendLimit.title", periodTitle),
+                fraction: spendLimit.usedPercent / 100,
+                percentText: percentString(spendLimit.usedPercent),
+                caption: caption(now: context.date)
+            )
+            .help(limitDateString(spendLimit.resetsAt))
+        }
     }
 
     private var periodTitle: String {
@@ -434,11 +477,11 @@ struct SpendLimitRow: View {
         }
     }
 
-    private var caption: String {
+    private func caption(now: Date) -> String {
         if let used = spendLimit.usedUSD, let limit = spendLimit.limitUSD {
             return String(format: "$%.0f / $%.0f", used, limit)
         }
-        return limitDateString(spendLimit.resetsAt)
+        return resetCaption(spendLimit.resetsAt, now: now)
     }
 }
 
@@ -449,26 +492,38 @@ struct LimitRowLayout: View {
     let caption: String
 
     var body: some View {
-        HStack(spacing: 10) {
-            Text(name)
-                .font(Theme.body)
-                .lineLimit(1)
-                .frame(width: 64, alignment: .leading)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(name)
+                    .font(Theme.body)
+                Text(caption)
+                    .font(Theme.caption)
+                    .foregroundColor(.secondary)
+                Spacer(minLength: 8)
+                Text(L("limit.used", percentText))
+                    .font(Theme.number)
+                    .monospacedDigit()
+            }
+            .lineLimit(1)
 
             UsageBar(fraction: fraction)
-
-            Text(percentText)
-                .font(Theme.number)
-                .monospacedDigit()
-                .frame(width: 38, alignment: .trailing)
-
-            Text(caption)
-                .font(Theme.caption)
-                .foregroundColor(.secondary)
-                .lineLimit(1)
-                .frame(width: 78, alignment: .trailing)
         }
+        .accessibilityElement(children: .combine)
     }
+}
+
+/// "resets in 1h 52m", with at most two units.
+func resetCaption(_ date: Date, now: Date) -> String {
+    var calendar = Calendar.current
+    calendar.locale = LocalizationManager.shared.locale
+    let formatter = DateComponentsFormatter()
+    formatter.calendar = calendar
+    formatter.allowedUnits = [.day, .hour, .minute]
+    formatter.unitsStyle = .abbreviated
+    formatter.maximumUnitCount = 2
+    // Never "in 0m" during the last minute.
+    let remaining = max(date.timeIntervalSince(now), 60)
+    return L("limit.resetsIn", formatter.string(from: remaining) ?? limitDateString(date))
 }
 
 func percentString(_ percent: Double) -> String {
@@ -513,7 +568,7 @@ struct BarChartView: View {
                             .frame(height: barHeight(item.value))
 
                         Text(item.label)
-                            .font(.system(size: 9))
+                            .font(Theme.axis)
                             .foregroundColor(.secondary)
                             .lineLimit(1)
                     }
@@ -522,6 +577,8 @@ struct BarChartView: View {
                     .onHover { hovering in
                         hoveredIndex = hovering ? index : nil
                     }
+                    .accessibilityElement()
+                    .accessibilityLabel("\(item.detail) · \(formatTokenCount(item.value))")
                 }
             }
             .frame(height: 124, alignment: .bottom)
@@ -554,9 +611,14 @@ struct BarChartView: View {
 
 struct LoadingStateView: View {
     var body: some View {
-        ProgressView()
-            .controlSize(.small)
-            .frame(maxWidth: .infinity, minHeight: 180)
+        VStack(spacing: 10) {
+            ProgressView()
+                .controlSize(.small)
+            Text(L("loading.message"))
+                .font(Theme.caption)
+                .foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: 180)
     }
 }
 
@@ -565,8 +627,14 @@ struct EmptyStateView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Text(L("empty.title"))
-                .font(Theme.stat)
+            VStack(spacing: 5) {
+                Text(L("empty.title"))
+                    .font(Theme.stat)
+                Text(L("empty.message"))
+                    .font(Theme.caption)
+                    .foregroundColor(.secondary)
+            }
+            .multilineTextAlignment(.center)
 
             Button(L("empty.action")) { folderAccess.requestFolderAccess() }
                 .controlSize(.regular)

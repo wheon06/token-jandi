@@ -10,7 +10,7 @@
 "tab.usage" = "Usage";
 "tab.limits" = "Limits";
 "tab.settings" = "Settings";
-"chart.heatmap" = "Grass";
+"chart.heatmap" = "Heatmap";
 "limits.connect" = "Show 5h / 7d limits";
 "limits.empty" = "No limit information yet";
 
@@ -26,6 +26,8 @@
 "limit.windowHours" = "%dh";
 "limit.windowDays" = "%dd";
 "limit.resetDone" = "reset";
+"limit.used" = "%@ used";
+"limit.resetsIn" = "resets in %@";
 "limit.asOf" = "as of %@";
 "spendLimit.title" = "Spend · %@";
 "limit.period.daily" = "daily";
@@ -52,6 +54,8 @@
 
 // MARK: - Loading / Empty
 "empty.title" = "No usage yet";
+"empty.message" = "Use Claude Code or Codex and it shows up here";
+"loading.message" = "Reading your logs. The first time takes a little while.";
 "empty.action" = "Choose Home Folder";
 
 // MARK: - Folder access
@@ -72,6 +76,7 @@
 "refresh.off" = "Off";
 "refresh.minutes" = "%d min";
 "settings.language" = "Language";
+"language.system" = "System";
 "settings.source" = "Data source";
 "settings.migrationHint" = "Re-select home folder to enable Codex tracking";
 "settings.migrationAction" = "Re-select";

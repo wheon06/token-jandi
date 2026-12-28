@@ -21,11 +21,13 @@
 
 // MARK: - Limits
 "claudeLimit.hintAction" = "켜기";
-"claudeLimit.hintHelp" = "작은 상태줄 브리지를 설치합니다. 자세한 내용은 설정 › Claude 제한";
+"claudeLimit.hintHelp" = "작은 상태줄 브리지를 설치합니다. 자세한 내용은 설정 › Claude 한도";
 "limit.windowMinutes" = "%d분";
 "limit.windowHours" = "%d시간";
 "limit.windowDays" = "%d일";
 "limit.resetDone" = "리셋됨";
+"limit.used" = "%@ 사용";
+"limit.resetsIn" = "%@ 뒤 리셋";
 "limit.asOf" = "%@ 기준";
 "spendLimit.title" = "지출 · %@";
 "limit.period.daily" = "일간";
@@ -52,6 +54,8 @@
 
 // MARK: - Loading / Empty
 "empty.title" = "아직 사용 기록이 없어요";
+"empty.message" = "Claude Code나 Codex를 쓰면 여기에 표시돼요";
+"loading.message" = "로그를 읽고 있어요. 처음에는 시간이 조금 걸려요.";
 "empty.action" = "홈 폴더 선택";
 
 // MARK: - Folder access
@@ -72,15 +76,16 @@
 "refresh.off" = "끄기";
 "refresh.minutes" = "%d분";
 "settings.language" = "언어";
+"language.system" = "시스템 설정";
 "settings.source" = "데이터 소스";
 "settings.migrationHint" = "Codex 추적을 위해 홈 폴더를 다시 선택하세요";
 "settings.migrationAction" = "다시 선택";
 "settings.localDataNotice" = "이 Mac의 로컬 파일만 집계해요. 다른 기기에서 쓴 사용량은 포함되지 않아요.";
-"settings.claudeBridge" = "Claude 제한";
+"settings.claudeBridge" = "Claude 한도";
 "settings.claudeBridge.notAvailable" = "Claude Code를 찾을 수 없음";
 "settings.claudeBridge.waiting" = "터미널에서 Claude Code를 쓰면 표시돼요";
 "settings.claudeBridge.settingsUnreadable" = "~/.claude/settings.json을 해석할 수 없어 변경하지 않았습니다.";
-"settings.claudeBridge.help" = "Claude Code는 5시간/7일 제한을 상태줄에만 전달합니다. 켜면 작은 브리지 스크립트를 설치하고 ~/.claude/settings.json의 statusLine을 그 스크립트로 바꿉니다. 기존 상태줄은 그대로 이어서 실행되고 settings.json 백업은 ~/.claude/token-jandi에 남으며, 끄면 이전 설정으로 되돌립니다. Pro / Max 플랜에서만 제공됩니다. 상태줄은 터미널의 Claude Code에만 있어서, 데스크톱 앱만 쓰면 갱신되지 않습니다.";
+"settings.claudeBridge.help" = "Claude Code는 5시간/7일 한도을 상태줄에만 전달합니다. 켜면 작은 브리지 스크립트를 설치하고 ~/.claude/settings.json의 statusLine을 그 스크립트로 바꿉니다. 기존 상태줄은 그대로 이어서 실행되고 settings.json 백업은 ~/.claude/token-jandi에 남으며, 끄면 이전 설정으로 되돌립니다. Pro / Max 플랜에서만 제공됩니다. 상태줄은 터미널의 Claude Code에만 있어서, 데스크톱 앱만 쓰면 갱신되지 않습니다.";
 "settings.claudeBridge.permissionDenied" = "Claude 폴더에 쓰기 권한이 없습니다";
-"folder.bridgeMessage" = "Claude 제한 연동을 설치하려면 홈 폴더 쓰기 권한이 필요합니다. 홈 폴더를 선택해 주세요.";
+"folder.bridgeMessage" = "Claude 한도 연동을 설치하려면 홈 폴더 쓰기 권한이 필요합니다. 홈 폴더를 선택해 주세요.";
 "settings.privacy" = "개인정보 처리방침";

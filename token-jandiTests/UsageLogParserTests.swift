@@ -623,6 +623,10 @@ final class UsageLogParserTests: XCTestCase {
         XCTAssertEqual(formatTokenCount(999), "999")
         XCTAssertEqual(formatTokenCount(1_500), "1.5K")
         XCTAssertEqual(formatTokenCount(2_340_000), "2.3M")
+        XCTAssertEqual(formatTokenCount(3_432_600_000), "3.43B")
+        XCTAssertEqual(formatTokenCount(999_949), "999.9K")
+        XCTAssertEqual(formatTokenCount(999_950), "1.0M", "never 1000.0K")
+        XCTAssertEqual(formatTokenCount(999_950_000), "1.00B", "never 1000.0M")
     }
 
     func testUsageLevels() {

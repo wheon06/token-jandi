@@ -18,7 +18,7 @@ struct SettingsView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 140)
+                    .fixedSize()
                 }
 
                 SettingRow(title: L("settings.refreshInterval")) {
@@ -28,7 +28,7 @@ struct SettingsView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 140)
+                    .fixedSize()
                 }
 
                 SettingRow(title: L("settings.language")) {
@@ -38,7 +38,7 @@ struct SettingsView: View {
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 140)
+                    .fixedSize()
                 }
             }
 
@@ -55,6 +55,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .foregroundColor(.secondary)
+                    .accessibilityLabel(L("empty.action"))
                 }
                 .help(L("settings.localDataNotice"))
 

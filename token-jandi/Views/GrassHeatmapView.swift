@@ -5,7 +5,7 @@ struct GrassHeatmapView: View {
 
     private let cellSize: CGFloat = 13
     private let cellSpacing: CGFloat = 3
-    private let labelWidth: CGFloat = 24
+    private let labelWidth: CGFloat = 25
 
     private var dayLabels: [(key: String, display: String)] {
         [
@@ -26,28 +26,32 @@ struct GrassHeatmapView: View {
                         ? monthLabels[index + 1].weekIndex
                         : weeks.count
                     let span = nextWeekIndex - label.weekIndex
+                    // No gap after the last column, or the row is wider than the grid.
+                    let trailingGap = index + 1 < monthLabels.count ? 0 : cellSpacing
 
                     // A month that only spans one column has no room for its name.
-                    Text(span >= 2 ? label.name : "")
-                        .font(Theme.caption)
+                    Text(span >= 2 ? monthName(label.month) : "")
+                        .font(Theme.axis)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
-                        .frame(width: CGFloat(span) * (cellSize + cellSpacing), alignment: .leading)
+                        .frame(width: CGFloat(span) * (cellSize + cellSpacing) - trailingGap, alignment: .leading)
                         .clipped()
                 }
             }
             .padding(.leading, labelWidth)
+            .accessibilityHidden(true)
 
             HStack(alignment: .top, spacing: 0) {
                 VStack(alignment: .leading, spacing: cellSpacing) {
                     ForEach(dayLabels, id: \.key) { item in
                         Text(item.display)
-                            .font(Theme.caption)
+                            .font(Theme.axis)
                             .foregroundColor(.secondary)
                             .frame(height: cellSize)
                     }
                 }
                 .frame(width: labelWidth, alignment: .leading)
+                .accessibilityHidden(true)
 
                 HStack(alignment: .top, spacing: cellSpacing) {
                     ForEach(Array(weeks.enumerated()), id: \.offset) { _, week in
@@ -59,8 +63,16 @@ struct GrassHeatmapView: View {
                                             viewModel.selectedCell = cell
                                         }
                                     }
+                                    .accessibilityElement()
+                                    .accessibilityLabel(detailLine(for: cell))
                             }
                         }
+                    }
+                }
+                // Back to today once the pointer leaves the grid.
+                .onHover { hovering in
+                    if !hovering {
+                        viewModel.selectedCell = nil
                     }
                 }
             }
@@ -84,33 +96,27 @@ struct GrassHeatmapView: View {
                             .frame(width: 9, height: 9)
                     }
                 }
+                .accessibilityHidden(true)
             }
             .padding(.top, 2)
         }
     }
 
-    /// "Oct 22 (Wed) · 33.8M · Claude 30.1M · Codex 3.7M"
+    /// "Oct 22 (Wed) · 33.8M · Claude 30.1M · Codex 3.7M", or without the sum when it
+    /// would only repeat the one source.
     private func detailLine(for cell: DayCell) -> String {
-        var parts = [usageDateString(cell.date)]
-
+        let date = usageDateString(cell.date)
         guard let usage = cell.usage else {
-            parts.append(L("heatmap.noUsage"))
-            return parts.joined(separator: " · ")
+            return "\(date) · \(L("heatmap.noUsage"))"
+        }
+        guard viewModel.selectedSource == .all else {
+            return "\(date) · \(usage.totalTokensFormatted)"
         }
 
-        parts.append(usage.totalTokensFormatted)
-        let sources = usage.activeSources.filter { source in
-            switch viewModel.selectedSource {
-            case .all: return true
-            case .claude: return source == .claude
-            case .codex: return source == .codex
-            }
+        let sources = usage.activeSources.map { source in
+            "\(source.title) \(formatTokenCount(usage.totalTokens(for: source)))"
         }
-        if sources.count > 1 || viewModel.selectedSource == .all {
-            for source in sources {
-                parts.append("\(source.title) \(formatTokenCount(usage.totalTokens(for: source)))")
-            }
-        }
+        let parts = sources.count > 1 ? [date, usage.totalTokensFormatted] + sources : [date] + sources
         return parts.joined(separator: " · ")
     }
 }

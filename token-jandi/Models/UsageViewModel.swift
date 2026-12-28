@@ -173,14 +173,11 @@ class UsageViewModel: ObservableObject {
 
     /// Up to the last six calendar months, each summed over every logged day of
     /// that month, so the first bar isn't truncated by the heatmap window.
-    var monthlyData: [(label: String, tokens: Int)] {
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("MMM")
-
+    var monthlyData: [(month: Date, tokens: Int)] {
         let components = calendar.dateComponents([.year, .month], from: Date())
         guard let currentMonth = calendar.date(from: components) else { return [] }
 
-        let months: [(label: String, tokens: Int)] = (0..<6).reversed().compactMap { offset in
+        let months: [(month: Date, tokens: Int)] = (0..<6).reversed().compactMap { offset in
             guard let monthStart = calendar.date(byAdding: .month, value: -offset, to: currentMonth),
                   let monthEnd = calendar.date(byAdding: .month, value: 1, to: monthStart) else { return nil }
 
@@ -188,7 +185,7 @@ class UsageViewModel: ObservableObject {
                 .filter { date, _ in date >= monthStart && date < monthEnd }
                 .compactMap { _, usage in usage.filtered(by: selectedSource)?.totalTokens }
                 .reduce(0, +)
-            return (label: formatter.string(from: monthStart), tokens: tokens)
+            return (month: monthStart, tokens: tokens)
         }
 
         let firstNonEmpty = months.firstIndex { $0.tokens > 0 } ?? months.count - 1
@@ -198,8 +195,8 @@ class UsageViewModel: ObservableObject {
     /// Group cells into columns (weeks), each column has up to 7 rows (days)
     private(set) var weeks: [[DayCell]] = []
 
-    /// Month name and the week column where it starts.
-    private(set) var monthLabels: [(name: String, weekIndex: Int)] = []
+    /// A day in each month and the week column where that month starts.
+    private(set) var monthLabels: [(month: Date, weekIndex: Int)] = []
 
     private func rebuildDerivedData() {
         rebuildCells()
@@ -243,17 +240,14 @@ class UsageViewModel: ObservableObject {
         return result
     }
 
-    private func buildMonthLabels(from weeks: [[DayCell]]) -> [(name: String, weekIndex: Int)] {
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate("MMM")
-
-        var labels: [(name: String, weekIndex: Int)] = []
+    private func buildMonthLabels(from weeks: [[DayCell]]) -> [(month: Date, weekIndex: Int)] {
+        var labels: [(month: Date, weekIndex: Int)] = []
         var lastMonth = -1
         for (weekIndex, week) in weeks.enumerated() {
             guard let firstDay = week.first else { continue }
             let month = calendar.component(.month, from: firstDay.date)
             if month != lastMonth {
-                labels.append((name: formatter.string(from: firstDay.date), weekIndex: weekIndex))
+                labels.append((month: firstDay.date, weekIndex: weekIndex))
                 lastMonth = month
             }
         }

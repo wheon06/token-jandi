@@ -8,10 +8,12 @@ nonisolated enum AppLanguage: String, CaseIterable, Identifiable {
     case ko = "ko"
 
     var id: String { rawValue }
+}
 
+extension AppLanguage {
     var displayName: String {
         switch self {
-        case .system: return "System"
+        case .system: return L("language.system")
         case .en: return "English"
         case .ko: return "한국어"
         }

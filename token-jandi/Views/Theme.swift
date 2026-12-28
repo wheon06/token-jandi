@@ -6,6 +6,8 @@ enum Theme {
     /// The single accent. Used for the heatmap, bars and the selected state only.
     static let accent = Color.green
 
+    /// Wide enough for 21 heatmap weeks next to the weekday labels.
+    static let popoverWidth: CGFloat = 390
     static let padding: CGFloat = 16
     static let groupSpacing: CGFloat = 18
     static let rowSpacing: CGFloat = 10
@@ -17,16 +19,23 @@ enum Theme {
     static let title = Font.system(size: 12, weight: .semibold)
     static let body = Font.system(size: 12)
     static let caption = Font.system(size: 11)
+    /// Axis labels around the heatmap and the bars.
+    static let axis = Font.system(size: 10)
     static let number = Font.system(size: 12, weight: .semibold, design: .rounded)
 
     /// Light container for a group of related rows.
     static var groupBackground: Color {
-        Color(nsColor: .controlBackgroundColor)
+        Color.primary.opacity(0.05)
     }
 
-    /// Track behind progress bars.
+    /// Track behind progress bars, and days without usage.
     static var track: Color {
-        Color(nsColor: .separatorColor).opacity(0.3)
+        Color.primary.opacity(0.08)
+    }
+
+    /// Background of the selected tab.
+    static var selection: Color {
+        Color.primary.opacity(0.09)
     }
 }
 

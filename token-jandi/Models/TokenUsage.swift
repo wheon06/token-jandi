@@ -148,8 +148,12 @@ nonisolated struct DayCell: Identifiable, Equatable {
     var level: Int { usage?.level ?? 0 }
 }
 
+/// "842", "142.6K", "4.5M", "3.43B". Each unit starts where the smaller one would
+/// round up to 1000.
 nonisolated func formatTokenCount(_ count: Int) -> String {
-    if count >= 1_000_000 {
+    if count >= 999_950_000 {
+        return String(format: "%.2fB", Double(count) / 1_000_000_000)
+    } else if count >= 999_950 {
         return String(format: "%.1fM", Double(count) / 1_000_000)
     } else if count >= 1_000 {
         return String(format: "%.1fK", Double(count) / 1_000)
