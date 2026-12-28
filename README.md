@@ -26,9 +26,11 @@ See [RELEASE_NOTES.md](./RELEASE_NOTES.md) for the full list.
 
 Token Jandi reads Claude Code and Codex usage from local files on the current Mac. Codex compresses old sessions into `~/.codex/archived_sessions` and eventually deletes the original logs; archived sessions are decoded and counted exactly, while threads that only remain in Codex's thread database are counted from their stored total and marked as an estimate in the app. If you use the same Claude or Codex account on multiple devices, usage from other devices may not appear in this app.
 
+Claude Code deletes its logs after 30 days by default. Token Jandi remembers the daily totals it has read, so the heatmap, the monthly chart and the total keep usage whose log is gone. Usage deleted before Token Jandi read it cannot be recovered.
+
 ## Claude limits
 
-Claude Code hands its 5-hour / 7-day usage (`rate_limits`) only to the [status line](https://code.claude.com/docs/en/statusline) script. Turn on Settings → Claude limits and Token Jandi installs a tiny bridge script (`~/.claude/token-jandi-statusline.sh`) and points `statusLine` in `~/.claude/settings.json` at it. Your previous status line keeps running after the bridge, a backup of `settings.json` is kept in `~/.claude/token-jandi/`, and turning the switch off restores the previous setting. The cards appear after the next Claude Code response. `rate_limits` is only provided on claude.ai Pro / Max plans or behind a Claude apps gateway with a spend limit.
+Claude Code hands its 5-hour / 7-day usage (`rate_limits`) only to the [status line](https://code.claude.com/docs/en/statusline) script. Turn on Settings → Claude limits and Token Jandi installs a tiny bridge script (`~/.claude/token-jandi-statusline.sh`) and points `statusLine` in `~/.claude/settings.json` at it. Your previous status line keeps running after the bridge, a backup of `settings.json` is kept in `~/.claude/token-jandi/`, and turning the switch off restores the previous setting. The cards appear after the next Claude Code response. `rate_limits` is only provided on claude.ai Pro / Max / Ultra plans or behind a Claude apps gateway with a spend limit; on Team and Enterprise plans, run `/usage` in Claude Code instead.
 
 ## Requirements
 

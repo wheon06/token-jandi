@@ -154,6 +154,9 @@ struct ClaudeBridgeRow: View {
         }
         // Connected needs no words: the switch is on and the cards are there.
         if bridge.isInstalled, viewModel.claudeRateLimitStatus == nil {
+            if let plan = viewModel.claudePlan?.planWithoutLimits {
+                return (L("limits.notOnPlan", plan), .secondary)
+            }
             return (L("settings.claudeBridge.waiting"), .secondary)
         }
         return nil

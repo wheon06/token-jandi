@@ -18,6 +18,13 @@ actor UsageLogStore {
     private var cache: [String: CachedFile] = [:]
     private var cacheTimeZone: String?
     private var lastSnapshot: Snapshot?
+    private let historyFile: UsageHistoryFile?
+    private var history: UsageHistory?
+
+    /// Without a `historyFile`, only usage that is still in the logs is reported.
+    init(historyFile: UsageHistoryFile? = nil) {
+        self.historyFile = historyFile
+    }
 
     /// Returns a fresh snapshot, or `nil` when nothing changed since the last one
     /// (same files, same day) and `force` is false.
@@ -58,24 +65,66 @@ actor UsageLogStore {
             }
         }
 
+        var report = builder.report()
+        // Without any data source the folder is probably just not accessible.
+        if parser.hasAnyDataSource {
+            report.dailyUsage = addingHistory(to: report.dailyUsage, files: nextCache.values, calendar: calendar)
+        }
+
         // The thread database fills in Codex threads whose rollout file no longer
-        // exists. Which threads those are depends on the file list, so it is not
-        // cached per file; the query itself is cheap.
+        // exists and was never read. Which threads those are depends on the file list,
+        // so it is not cached per file; the query itself is cheap.
         if let database = signature.files.first(where: { $0.kind == .codexThreadDatabase }) {
             let covered = UsageLogParser.codexThreadIDs(coveredBy: signature.files)
-            builder.add(parser.parseCodexThreadDatabase(database, excludingThreadIDs: covered))
+            report.merge(parser.parseCodexThreadDatabase(database) { [history] threadID in
+                covered.contains(threadID) || history?.hasSeenCodexThread(threadID) == true
+            })
         }
 
         cache = nextCache
 
         let snapshot = Snapshot(
-            report: builder.report(),
+            report: report,
             hasAnyDataSource: parser.hasAnyDataSource,
             signature: signature,
             day: day
         )
         lastSnapshot = snapshot
         return snapshot
+    }
+
+    /// Brings the history up to date with the logs and adds usage whose log is gone.
+    private func addingHistory(
+        to logged: [Date: DailyUsageData],
+        files: some Sequence<CachedFile>,
+        calendar: Calendar
+    ) -> [Date: DailyUsageData] {
+        guard let historyFile, let previous = history ?? historyFile.load() else { return logged }
+
+        let keys = DayKeys(calendar: calendar)
+        var present: [String: UsageHistory.LogFile] = [:]
+        for file in files {
+            guard let id = file.fingerprint.historyID else { continue }
+            let days = Set(file.parsed.daysWithUsage.map(keys.key(for:)))
+            // Deleted or unreadable since it was listed; that is a missing file, not one
+            // without usage.
+            if days.isEmpty, previous.files[id]?.days.isEmpty == false { continue }
+            // A Codex thread can briefly exist both live and archived.
+            present[id, default: .init(source: file.fingerprint.source, days: [])].days.formUnion(days)
+        }
+
+        var updated = previous
+        let combined = updated.update(with: logged, files: present, calendar: calendar)
+        if updated != previous {
+            do {
+                try historyFile.save(updated)
+            } catch {
+                // Not on disk yet, so `history` stays as it was and the next load retries.
+                return combined
+            }
+        }
+        history = updated
+        return combined
     }
 
     private static func parseConcurrently(

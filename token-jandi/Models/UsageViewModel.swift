@@ -43,7 +43,7 @@ class UsageViewModel: ObservableObject {
 
     let folderAccess: FolderAccessManager
 
-    private let store = UsageLogStore()
+    private let store = UsageLogStore(historyFile: .standard)
     private let weeksToShow = 20
     private var refreshTimer: AnyCancellable?
     private var subscriptions = Set<AnyCancellable>()

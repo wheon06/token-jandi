@@ -1,6 +1,6 @@
 import Foundation
 
-nonisolated enum UsageProvider: String, CaseIterable, Hashable, Codable {
+nonisolated enum UsageProvider: String, CaseIterable, Hashable, Codable, CodingKeyRepresentable {
     case claude
     case codex
 }
@@ -24,7 +24,7 @@ nonisolated enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
 }
 
 /// Token counts for one day and one source (or the sum of all sources).
-nonisolated struct UsageTotals: Equatable {
+nonisolated struct UsageTotals: Equatable, Codable {
     var inputTokens: Int = 0
     var outputTokens: Int = 0
     var cacheReadTokens: Int = 0
@@ -43,6 +43,16 @@ nonisolated struct UsageTotals: Equatable {
         outputTokens += other.outputTokens
         cacheReadTokens += other.cacheReadTokens
         cacheCreationTokens += other.cacheCreationTokens
+    }
+
+    /// Never below zero in any field.
+    func subtracting(_ other: UsageTotals) -> UsageTotals {
+        UsageTotals(
+            inputTokens: max(inputTokens - other.inputTokens, 0),
+            outputTokens: max(outputTokens - other.outputTokens, 0),
+            cacheReadTokens: max(cacheReadTokens - other.cacheReadTokens, 0),
+            cacheCreationTokens: max(cacheCreationTokens - other.cacheCreationTokens, 0)
+        )
     }
 }
 

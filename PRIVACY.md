@@ -1,6 +1,6 @@
 # Privacy Policy — Token Jandi
 
-**Last updated:** November 21, 2026
+**Last updated:** December 28, 2026
 
 ## Overview
 
@@ -26,6 +26,10 @@ The app reads the following local files (with your permission):
 - The `plan_type` field in Codex session logs — your Codex plan, used the same way
 
 This data never leaves your device.
+
+## Data Stored by the App
+
+So that past usage stays visible after an agent deletes its logs, the app keeps a history file on your Mac, inside its own container (`Library/Application Support/Token Jandi/usage-history.json`). It holds token counts per day and agent, and for each log file the days it covered with an identifier: a hash of the file path for Claude Code, the thread ID for Codex. It contains no prompts, responses, project names or account details. Deleting the app's container (`~/Library/Containers/com.heeyeonlee.token-jandi`) removes it.
 
 ## Data Accuracy Limitation
 

@@ -58,6 +58,16 @@ nonisolated struct ClaudeAccountPlan: Equatable {
         return plan.displayName == nil ? nil : plan
     }
 
+    /// The plan's name when Claude Code doesn't report limits for it. The status line
+    /// documentation lists only Pro, Max and Ultra (and gateways with a spend limit).
+    var planWithoutLimits: String? {
+        switch organizationType {
+        case "claude_team": return "Team"
+        case "claude_enterprise": return "Enterprise"
+        default: return nil
+        }
+    }
+
     /// "Max 5x", "Pro", "Team · Max 5x". These identifiers are not a documented
     /// format, so anything unrecognized is left out instead of guessed at.
     var displayName: String? {

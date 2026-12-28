@@ -112,7 +112,7 @@ nonisolated struct UsageLogParser {
 
         if let database = files.first(where: { $0.kind == .codexThreadDatabase }) {
             let covered = Self.codexThreadIDs(coveredBy: files)
-            builder.add(parseCodexThreadDatabase(database, excludingThreadIDs: covered))
+            builder.add(parseCodexThreadDatabase(database, isCovered: covered.contains))
         }
 
         return builder.report()
@@ -221,7 +221,7 @@ nonisolated struct UsageLogParser {
     /// created and flagged as an estimate in the report.
     func parseCodexThreadDatabase(
         _ file: LogFileFingerprint,
-        excludingThreadIDs covered: Set<String>
+        isCovered: (String) -> Bool
     ) -> ParsedLogFile {
         var result = ParsedLogFile()
         guard let threads = try? CodexThreadDatabase.readThreads(at: URL(fileURLWithPath: file.path)) else {
@@ -229,7 +229,7 @@ nonisolated struct UsageLogParser {
         }
 
         var fallback = CodexDatabaseFallback()
-        for thread in threads where !covered.contains(thread.id.lowercased()) {
+        for thread in threads where !isCovered(thread.id.lowercased()) {
             result.add(
                 UsageTotals(inputTokens: thread.tokensUsed),
                 source: .codex,
@@ -556,6 +556,15 @@ nonisolated struct ParsedLogFile: Equatable {
     mutating func add(_ response: ResponseUsage, key: String) {
         responses.merge([key: response]) { $0.merged(with: $1) }
     }
+
+    /// Days this file holds usage for.
+    var daysWithUsage: Set<Date> {
+        var days = Set(dailyUsage.keys)
+        for response in responses.values where response.totals.hasUsage {
+            days.insert(response.day)
+        }
+        return days
+    }
 }
 
 /// Combines parsed files into one report, counting a response that appears in several
@@ -593,7 +602,7 @@ nonisolated struct UsageParseReport: Equatable {
     var codexDatabaseFallback: CodexDatabaseFallback?
 
     /// Merges everything except `file.responses`; see `UsageReportBuilder`.
-    fileprivate mutating func merge(_ file: ParsedLogFile) {
+    mutating func merge(_ file: ParsedLogFile) {
         mergeDailyUsage(file.dailyUsage, into: &dailyUsage)
         if let status = file.codexRateLimitStatus {
             codexRateLimitStatus = CodexRateLimitStatus.preferred(codexRateLimitStatus, status)

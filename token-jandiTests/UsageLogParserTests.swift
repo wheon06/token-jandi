@@ -254,6 +254,171 @@ final class UsageLogParserTests: XCTestCase {
     }
 
 
+    // MARK: - History of deleted logs
+
+    private var historyFile: UsageHistoryFile {
+        UsageHistoryFile(url: root.appendingPathComponent("app/usage-history.json"))
+    }
+
+    /// Loads with a new store, as after an app restart.
+    private func loadAfterRestart() async throws -> UsageParseReport {
+        let snapshot = await UsageLogStore(historyFile: historyFile).load(dataRootURL: root, force: true)
+        return try XCTUnwrap(snapshot).report
+    }
+
+    private func deleteClaudeSession(_ name: String) throws {
+        try FileManager.default.removeItem(at: claudeProjectDir.appendingPathComponent("\(name).jsonl"))
+    }
+
+    func testUsageOfDeletedLogsIsKeptAcrossRestarts() async throws {
+        try writeClaudeSession("old", lines: [
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 1, cacheRead: 100, cacheCreation: 20),
+        ])
+        try writeClaudeSession("other", lines: [
+            claudeLine(id: "m2", requestID: "r2", input: 5, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        let before = try await loadAfterRestart()
+
+        try deleteClaudeSession("old")
+        let after = try await loadAfterRestart()
+        XCTAssertEqual(after, before)
+        let again = try await loadAfterRestart()
+        XCTAssertEqual(again, before)
+
+        // Usage added to the same day later still counts on top.
+        try writeClaudeSession("other", lines: [
+            claudeLine(id: "m2", requestID: "r2", input: 5, output: 0, cacheRead: 0, cacheCreation: 0),
+            claudeLine(id: "m3", requestID: "r3", input: 7, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        let grown = try await loadAfterRestart()
+        XCTAssertEqual(grown.dailyUsage.values.map(\.totalTokens), [131 + 5 + 7])
+
+        try deleteClaudeSession("other")
+        let allGone = try await loadAfterRestart()
+        XCTAssertEqual(allGone, grown)
+    }
+
+    func testDeletionIsNoticedWhileTheAppRuns() async throws {
+        try writeClaudeSession("old", lines: [
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        let store = UsageLogStore(historyFile: historyFile)
+        _ = await store.load(dataRootURL: root, force: false)
+        try deleteClaudeSession("old")
+        let snapshot = await store.load(dataRootURL: root, force: false)
+        XCTAssertEqual(snapshot?.report.dailyUsage.values.map(\.totalTokens), [10])
+    }
+
+    func testRestoredLogIsNotCountedTwice() async throws {
+        let lines = [claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0)]
+        try writeClaudeSession("old", lines: lines)
+        try writeClaudeSession("other", lines: [
+            claudeLine(id: "m2", requestID: "r2", input: 5, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        let before = try await loadAfterRestart()
+        try deleteClaudeSession("old")
+        try deleteClaudeSession("other")
+        _ = try await loadAfterRestart()
+
+        try writeClaudeSession("old", lines: lines)
+        let partlyRestored = try await loadAfterRestart()
+        XCTAssertEqual(partlyRestored, before)
+    }
+
+    func testCopyInAnotherSessionIsNotAddedToTheDeletedOriginal() async throws {
+        let original = claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0)
+        try writeClaudeSession("first", lines: [original])
+        try writeClaudeSession("resumed", lines: [original])
+        let before = try await loadAfterRestart()
+        try deleteClaudeSession("first")
+        let after = try await loadAfterRestart()
+        XCTAssertEqual(after, before)
+    }
+
+    /// While every log of a day exists, the logs decide, even when the result is lower.
+    func testExistingLogsOverruleTheHistory() async throws {
+        let line = claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0)
+        let second = claudeLine(id: "m2", requestID: "r2", input: 10, output: 0, cacheRead: 0, cacheCreation: 0)
+        try writeClaudeSession("session", lines: [line, second])
+        _ = try await loadAfterRestart()
+        try writeClaudeSession("session", lines: [line])
+        let after = try await loadAfterRestart()
+        XCTAssertEqual(after.dailyUsage.values.map(\.totalTokens), [10])
+    }
+
+    func testLogThatCannotBeReadAnymoreCountsAsDeleted() async throws {
+        try writeClaudeSession("session", lines: [
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        let before = try await loadAfterRestart()
+        let path = claudeProjectDir.appendingPathComponent("session.jsonl").path
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+        let after = try await loadAfterRestart()
+        XCTAssertEqual(after, before)
+    }
+
+    /// The thread database still lists a deleted thread; its usage is already known.
+    func testDeletedCodexThreadIsNotEstimatedAgainFromTheDatabase() async throws {
+        let threadID = "aaaaaaaa-0000-0000-0000-000000000001"
+        let name = "rollout-2026-10-20T07-00-00-\(threadID)"
+        try writeCodexSession(name: name, lines: [
+            codexTokenCount(at: "2026-10-20T07:00:00.000Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+        ])
+        let createdAt = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-10-18T05:00:00Z"))
+        try writeThreadDatabase(version: 5, rows: [(id: threadID, tokens: 110, createdAt: createdAt, archived: 0)])
+        let before = try await loadAfterRestart()
+
+        let sessions = root.appendingPathComponent(".codex/sessions/2026/10/20")
+        try FileManager.default.removeItem(at: sessions.appendingPathComponent("\(name).jsonl"))
+        let after = try await loadAfterRestart()
+        XCTAssertNil(after.codexDatabaseFallback)
+        XCTAssertEqual(after.dailyUsage, before.dailyUsage)
+    }
+
+    func testInaccessibleFolderLeavesTheHistoryAlone() async throws {
+        try writeClaudeSession("session", lines: [
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        _ = try await loadAfterRestart()
+        let saved = try Data(contentsOf: historyFile.url)
+
+        let empty = root.appendingPathComponent("empty/home", isDirectory: true)
+        try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+        let snapshot = await UsageLogStore(historyFile: historyFile).load(dataRootURL: empty, force: true)
+        XCTAssertEqual(snapshot?.report.dailyUsage, [:])
+        XCTAssertEqual(try Data(contentsOf: historyFile.url), saved)
+    }
+
+    func testHistoryFileHoldsNoPathsAndSurvivesDamageAndNewerVersions() async throws {
+        try writeClaudeSession("session", lines: [
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+        _ = try await loadAfterRestart()
+        let saved = try String(contentsOf: historyFile.url, encoding: .utf8)
+        XCTAssertFalse(saved.contains("project"))
+
+        let newer = #"{"version":99,"something":"else"}"#
+        try newer.write(to: historyFile.url, atomically: true, encoding: .utf8)
+        let withNewer = try await loadAfterRestart()
+        XCTAssertEqual(withNewer.dailyUsage.values.map(\.totalTokens), [10])
+        XCTAssertEqual(try String(contentsOf: historyFile.url, encoding: .utf8), newer)
+
+        try "{broken".write(to: historyFile.url, atomically: true, encoding: .utf8)
+        _ = try await loadAfterRestart()
+        XCTAssertEqual(try String(contentsOf: historyFile.url, encoding: .utf8), saved)
+        let damaged = root.appendingPathComponent("app/usage-history.damaged.json")
+        XCTAssertEqual(try String(contentsOf: damaged, encoding: .utf8), "{broken")
+    }
+
+    func testDayKeysIgnoreTheUsersCalendarSystem() throws {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = calendar.timeZone
+        let day = try dayOf("2026-10-20T07:00:00.000Z")
+        let key = DayKeys(calendar: buddhist).key(for: day)
+        XCTAssertTrue(key.hasPrefix("2026-10-"))
+        XCTAssertEqual(DayKeys(calendar: calendar).date(for: key), day)
+    }
+
     // MARK: - Codex archived sessions (.jsonl.zst)
 
     func testArchivedCompressedCodexSessionIsParsed() throws {
@@ -581,6 +746,17 @@ final class UsageLogParserTests: XCTestCase {
         XCTAssertEqual(name("claude_enterprise", nil), "Enterprise")
         XCTAssertNil(name(nil, nil))
         XCTAssertNil(name("something else", "default"), "unrecognized identifiers are not shown")
+    }
+
+    func testOnlyTeamAndEnterprisePlansAreReportedAsLackingLimits() {
+        func name(_ organizationType: String?) -> String? {
+            ClaudeAccountPlan(organizationType: organizationType, rateLimitTier: "default_claude_max_5x").planWithoutLimits
+        }
+        XCTAssertEqual(name("claude_team"), "Team")
+        XCTAssertEqual(name("claude_enterprise"), "Enterprise")
+        XCTAssertNil(name("claude_max"))
+        XCTAssertNil(name("claude_pro"))
+        XCTAssertNil(name(nil))
     }
 
     func testClaudePlanIsReadFromTheAccountFileNextToTheClaudeFolder() throws {

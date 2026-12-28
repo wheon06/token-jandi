@@ -355,6 +355,11 @@ struct LimitsContentView: View {
                         if let spend = claude.spendLimit {
                             SpendLimitRow(spendLimit: spend)
                         }
+                    } else if let plan = viewModel.claudePlan?.planWithoutLimits {
+                        Text(L("limits.notOnPlan", plan))
+                            .font(Theme.caption)
+                            .foregroundColor(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     } else if bridge.isInstalled {
                         Text(L("settings.claudeBridge.waiting"))
                             .font(Theme.caption)
