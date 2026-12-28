@@ -15,9 +15,10 @@ Check your Claude Code and Codex token usage easily from the macOS status bar.
 ## Preview 👀
 ![](./.github/images/preview.png)
 
-## What's New in 1.5.1
+## What's New in 1.5.2
 
-- The app now shows up as "Token Jandi" instead of "token-jandi" in Spotlight and the battery menu.
+- More accurate totals: recognizes usage that Claude Code and Codex copy between their log files, and reads the new Codex usage format. Past totals may go down.
+- The last known Claude and Codex limits stay visible when an agent reports none, and older ones show when they were reported.
 
 See [RELEASE_NOTES.md](./RELEASE_NOTES.md) for the full list.
 

@@ -1,1 +1,2 @@
-• The app now shows up as Token Jandi, not token-jandi, in Spotlight and the battery menu.
+• More accurate totals, matched to how Claude Code and Codex write their logs today. Usage they copy between sessions is counted once, so past totals may go down.
+• The last known limits stay visible when you start a new session, and older ones show when they were reported.

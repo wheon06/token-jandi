@@ -1,5 +1,17 @@
 # Release Notes
 
+## 1.5.2 (Build 14)
+
+Claude Code and Codex copy earlier usage into new log files in some cases, and newer Codex versions record usage in a new format. This version follows how the agents write their logs today, so past totals may go down.
+
+- Claude Code copies earlier responses into a new log file when a session is resumed or forked. Token Jandi now recognizes these copies across all files by `(message.id, requestId)` and counts each response once.
+- Codex starts a subagent's log with a copy of the parent's `token_count` events, stamped with the time of the copy. These are now matched to the original and counted once, on the original day.
+- Added support for `token_usage_record`, which newer Codex versions write for every response, including some requests that `token_count` leaves out. Older logs are still read from `token_count`.
+- Codex sometimes reports its limits without any window. The last known limits now stay visible when that happens.
+- Claude Code sends no limits to the status line before the first response of a session. The last known limits now stay visible until new ones arrive. An already installed bridge script is updated the next time the Limits or Settings tab is opened.
+- Limits older than an hour now show when they were reported.
+- Settings now explains that Claude limits only update from Claude Code in a terminal; the desktop app has no status line.
+
 ## 1.5.1 (Build 13)
 
 - Fixed the app showing up as `token-jandi` in Spotlight and the battery menu's "Using Significant Energy" list. The bundle is now built as `Token Jandi.app` (product name, `CFBundleName` and executable), matching the name on the App Store. The bundle identifier is unchanged, so usage data, the folder permission and the Claude limits bridge carry over. If you added the app to Login Items by hand, add it again after updating.
