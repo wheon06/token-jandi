@@ -59,6 +59,29 @@ final class UsageLogParserTests: XCTestCase {
         XCTAssertEqual(parser.parseUsageReport().dailyUsage.values.first?.totalTokens, 17)
     }
 
+    /// Resuming or forking a session copies its earlier messages into the new file.
+    func testClaudeMessagesCopiedIntoAnotherSessionAreCountedOnce() throws {
+        let original = claudeLine(id: "m1", requestID: "r1", input: 10, output: 0, cacheRead: 0, cacheCreation: 0)
+        try writeClaudeSession("first", lines: [original])
+        try writeClaudeSession("resumed", lines: [
+            original,
+            claudeLine(id: "m2", requestID: "r2", input: 7, output: 0, cacheRead: 0, cacheCreation: 0),
+        ])
+
+        XCTAssertEqual(parser().parseUsageReport().dailyUsage.values.first?.totalTokens, 17)
+    }
+
+    func testClaudeStreamingLineIsReplacedByTheFinalUsage() throws {
+        try writeClaudeSession("session", lines: [
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 1, cacheRead: 0, cacheCreation: 0,
+                       timestamp: "2026-10-20T07:00:00.000Z"),
+            claudeLine(id: "m1", requestID: "r1", input: 10, output: 90, cacheRead: 0, cacheCreation: 0,
+                       timestamp: "2026-10-20T07:00:05.000Z"),
+        ])
+
+        XCTAssertEqual(parser().parseUsageReport().dailyUsage.values.first?.totalTokens, 100)
+    }
+
     func testNonAssistantAndUsageLessLinesAreIgnored() throws {
         try writeClaudeSession("session", lines: [
             #"{"type":"user","timestamp":"2026-10-20T07:00:00.000Z","message":{"role":"user","content":"hi"}}"#,
@@ -101,6 +124,79 @@ final class UsageLogParserTests: XCTestCase {
         ])
 
         XCTAssertEqual(parser().parseUsageReport().dailyUsage.values.first?.totalTokens, 800)
+    }
+
+    func testCodexUsageRecordsReplaceTheTokenCountsThatFollowThem() throws {
+        try writeCodexSession(lines: [
+            // Written by an older Codex, before records existed.
+            codexTokenCount(at: "2026-10-20T07:00:00.000Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+            codexUsageRecord(at: "2026-10-20T07:01:00.000Z", responseID: "resp_1", input: 200, cached: 150, output: 20),
+            codexTokenCount(at: "2026-10-20T07:01:00.001Z", lastInput: 200, lastCached: 150, lastOutput: 20, total: 330),
+            // Some requests, such as a compaction, only have a record.
+            codexUsageRecord(at: "2026-10-20T07:02:00.000Z", responseID: "resp_2", input: 300, cached: 0, output: 30),
+        ])
+
+        let day = try XCTUnwrap(parser().parseUsageReport().dailyUsage.values.first)
+        XCTAssertEqual(day.totals, UsageTotals(inputTokens: 100 + 50 + 300, outputTokens: 60, cacheReadTokens: 150))
+    }
+
+    /// Subagent files start with a copy of the parent's events, stamped with the copy's time.
+    func testCodexEventsCopiedIntoASubagentAreCountedOnceOnTheOriginalDay() throws {
+        try writeCodexSession(name: "a-child", lines: [
+            codexSessionMeta(id: "child", sessionID: "parent"),
+            codexTokenCount(at: "2026-10-22T07:00:00.000Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+            codexTokenCount(at: "2026-10-22T07:00:09.000Z", lastInput: 5, lastCached: 0, lastOutput: 1, total: 116),
+        ])
+        try writeCodexSession(name: "b-parent", lines: [
+            codexSessionMeta(id: "parent", sessionID: "parent"),
+            codexTokenCount(at: "2026-10-20T07:00:00.000Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+        ])
+
+        let usage = parser().parseUsageReport().dailyUsage
+        XCTAssertEqual(usage[try dayOf("2026-10-20T07:00:00.000Z")]?.totalTokens, 110)
+        XCTAssertEqual(usage[try dayOf("2026-10-22T07:00:00.000Z")]?.totalTokens, 6)
+    }
+
+    func testCodexCopyOfAnEventCountedThroughItsRecordIsIgnored() throws {
+        try writeCodexSession(name: "parent", lines: [
+            codexSessionMeta(id: "parent", sessionID: "parent"),
+            codexUsageRecord(at: "2026-10-20T07:00:00.000Z", responseID: "resp_1", input: 100, cached: 0, output: 10),
+            codexTokenCount(at: "2026-10-20T07:00:00.001Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+        ])
+        try writeCodexSession(name: "child", lines: [
+            codexSessionMeta(id: "child", sessionID: "parent"),
+            codexTokenCount(at: "2026-10-22T07:00:00.000Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+        ])
+
+        let usage = parser().parseUsageReport().dailyUsage
+        XCTAssertEqual(usage.values.map(\.totalTokens).reduce(0, +), 110)
+        XCTAssertNil(usage[try dayOf("2026-10-22T07:00:00.000Z")])
+    }
+
+    func testUnrelatedCodexSessionsWithEqualNumbersAreBothCounted() throws {
+        for id in ["one", "two"] {
+            try writeCodexSession(name: id, lines: [
+                codexSessionMeta(id: id, sessionID: id),
+                codexTokenCount(at: "2026-10-20T07:00:00.000Z", lastInput: 100, lastCached: 0, lastOutput: 10, total: 110),
+            ])
+        }
+
+        XCTAssertEqual(parser().parseUsageReport().dailyUsage.values.first?.totalTokens, 220)
+    }
+
+    func testCodexReportWithoutWindowsDoesNotHideTheLastLimits() throws {
+        let empty = json([
+            "timestamp": "2026-10-20T08:00:00.000Z",
+            "type": "event_msg",
+            "payload": ["type": "token_count", "info": NSNull(),
+                        "rate_limits": ["limit_id": "premium", "primary": NSNull(), "secondary": NSNull()]],
+        ])
+        let limits = codexTokenCount(at: "2026-10-20T07:00:00.000Z", lastInput: 1, lastCached: 0, lastOutput: 1, total: 2,
+                                     primaryUsedPercent: 40)
+        try writeCodexSession(name: "same-file", lines: [limits, empty])
+        try writeCodexSession(name: "other-file", lines: [empty])
+
+        XCTAssertEqual(parser().parseUsageReport().codexRateLimitStatus?.primary?.usedPercent, 40)
     }
 
     func testCodexKeepsTheLatestRateLimitStatus() throws {
@@ -399,6 +495,37 @@ final class UsageLogParserTests: XCTestCase {
         XCTAssertNil(settings["statusLine"])
     }
 
+    func testBridgeScriptKeepsTheLastLimitsWhenTheStatusLineHasNone() throws {
+        let claudeDir = root.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
+        let installer = ClaudeBridgeInstaller(claudeDirURL: claudeDir)
+        try installer.install()
+
+        try run(script: installer.scriptURL, stdin: statusLineJSON)
+        try run(script: installer.scriptURL, stdin: #"{"model":{"id":"x"},"context_window":{"used_percentage":null}}"#)
+
+        XCTAssertEqual(parser().parseUsageReport().claudeRateLimitStatus?.fiveHour?.usedPercent, 23.5)
+    }
+
+    func testOutdatedBridgeScriptIsReplacedOnlyWhileTheBridgeIsOn() throws {
+        let claudeDir = root.appendingPathComponent(".claude", isDirectory: true)
+        try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
+        let installer = ClaudeBridgeInstaller(claudeDirURL: claudeDir)
+
+        try installer.updateScriptIfNeeded()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: installer.scriptURL.path))
+
+        try installer.install()
+        let current = try String(contentsOf: installer.scriptURL, encoding: .utf8)
+        let settings = try Data(contentsOf: installer.settingsURL)
+        try "#!/bin/sh\n# old\n".write(to: installer.scriptURL, atomically: true, encoding: .utf8)
+
+        try installer.updateScriptIfNeeded()
+        XCTAssertEqual(try String(contentsOf: installer.scriptURL, encoding: .utf8), current)
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: installer.scriptURL.path))
+        XCTAssertEqual(try Data(contentsOf: installer.settingsURL), settings, "settings.json is left alone")
+    }
+
     func testInstallerRefusesToTouchUnparseableSettings() throws {
         let claudeDir = root.appendingPathComponent(".claude", isDirectory: true)
         try FileManager.default.createDirectory(at: claudeDir, withIntermediateDirectories: true)
@@ -591,6 +718,30 @@ final class UsageLogParserTests: XCTestCase {
                         "resets_at": 1_793_084_434,
                     ],
                     "secondary": NSNull(),
+                ],
+            ],
+        ])
+    }
+
+    private func codexSessionMeta(id: String, sessionID: String) -> String {
+        json([
+            "timestamp": "2026-10-20T06:59:59.000Z",
+            "type": "session_meta",
+            "payload": ["id": id, "session_id": sessionID],
+        ])
+    }
+
+    private func codexUsageRecord(at timestamp: String, responseID: String, input: Int, cached: Int, output: Int) -> String {
+        json([
+            "timestamp": timestamp,
+            "type": "token_usage_record",
+            "payload": [
+                "response_id": responseID,
+                "usage": [
+                    "input_tokens": input,
+                    "cached_input_tokens": cached,
+                    "output_tokens": output,
+                    "total_tokens": input + output,
                 ],
             ],
         ])

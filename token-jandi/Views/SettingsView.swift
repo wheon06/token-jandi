@@ -143,7 +143,7 @@ struct ClaudeBridgeRow: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .onAppear { bridge.refresh() }
+        .onAppear { bridge.viewDidAppear() }
     }
 
     /// One short line under the switch, only when there is something to say.

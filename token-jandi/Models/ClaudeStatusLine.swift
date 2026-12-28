@@ -151,15 +151,21 @@ nonisolated enum ClaudeStatusLineBridge {
         # response. It includes rate_limits (five_hour / seven_day usage and reset
         # times), which Claude Code stores nowhere else. This script saves that JSON
         # for Token Jandi, then forwards it to the previous status line command.
+        # Before the first response of a session the JSON has no limits yet; it is not
+        # saved then, so the last known limits stay available.
 
         BRIDGE_DIR='\(shellQuoted(bridgeDirectory))'
 
         input=$(cat)
 
-        mkdir -p "$BRIDGE_DIR" 2>/dev/null
-        if printf '%s' "$input" > "$BRIDGE_DIR/\(fileName).tmp" 2>/dev/null; then
-          mv -f "$BRIDGE_DIR/\(fileName).tmp" "$BRIDGE_DIR/\(fileName)" 2>/dev/null
-        fi
+        case "$input" in
+          *'"five_hour"'*|*'"seven_day"'*|*'"spend_limit"'*)
+            mkdir -p "$BRIDGE_DIR" 2>/dev/null
+            if printf '%s' "$input" > "$BRIDGE_DIR/\(fileName).tmp" 2>/dev/null; then
+              mv -f "$BRIDGE_DIR/\(fileName).tmp" "$BRIDGE_DIR/\(fileName)" 2>/dev/null
+            fi
+            ;;
+        esac
 
         if [ -f "$BRIDGE_DIR/\(originalCommandFileName)" ]; then
           printf '%s' "$input" | /bin/sh "$BRIDGE_DIR/\(originalCommandFileName)"
@@ -253,6 +259,15 @@ nonisolated struct ClaudeBridgeInstaller {
         } catch {
             throw Self.map(error)
         }
+    }
+
+    /// Replaces a script installed by an older version of the app. Does nothing when the
+    /// bridge is off or the script is current.
+    func updateScriptIfNeeded() throws {
+        guard isInstalled else { return }
+        let current = ClaudeStatusLineBridge.script(bridgeDirectory: bridgeDirectoryURL.path)
+        guard (try? String(contentsOf: scriptURL, encoding: .utf8)) != current else { return }
+        try writeExecutable(current, to: scriptURL)
     }
 
     func uninstall() throws {

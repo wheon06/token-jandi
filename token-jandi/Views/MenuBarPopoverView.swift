@@ -303,7 +303,7 @@ struct LimitsContentView: View {
 
         VStack(alignment: .leading, spacing: Theme.rowSpacing) {
             if showsClaude {
-                AgentLimitsGroup(name: L("source.claude"), plan: claudePlan) {
+                AgentLimitsGroup(name: L("source.claude"), plan: claudePlan, capturedAt: claude?.capturedAt) {
                     if let claude, claude.hasLimits {
                         if let window = claude.fiveHour {
                             LimitRow(name: limitWindowTitle(minutes: window.windowMinutes), window: window)
@@ -334,7 +334,11 @@ struct LimitsContentView: View {
             }
 
             if showsCodex {
-                AgentLimitsGroup(name: L("source.codex"), plan: codexPlan) {
+                AgentLimitsGroup(
+                    name: L("source.codex"),
+                    plan: codexPlan,
+                    capturedAt: codex?.hasLimits == true ? codex?.capturedAt : nil
+                ) {
                     if let window = codex?.primary {
                         LimitRow(name: limitWindowTitle(minutes: window.windowMinutes), window: window)
                     }
@@ -351,13 +355,15 @@ struct LimitsContentView: View {
                     .frame(maxWidth: .infinity, minHeight: 120)
             }
         }
-        .onAppear { bridge.refresh() }
+        .onAppear { bridge.viewDidAppear() }
     }
 }
 
 struct AgentLimitsGroup<Content: View>: View {
     let name: String
     let plan: String?
+    /// When the limits were reported. Shown only once they are old enough to mislead.
+    let capturedAt: Date?
     @ViewBuilder let content: () -> Content
 
     var body: some View {
@@ -373,6 +379,15 @@ struct AgentLimitsGroup<Content: View>: View {
                 }
             }
             content()
+            if let capturedAt {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    if context.date.timeIntervalSince(capturedAt) > 3600 {
+                        Text(L("limit.asOf", limitDateString(capturedAt)))
+                            .font(Theme.caption)
+                            .foregroundColor(.secondary)
+                    }
+                }
+            }
         }
     }
 }

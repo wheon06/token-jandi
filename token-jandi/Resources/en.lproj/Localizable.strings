@@ -26,6 +26,7 @@
 "limit.windowHours" = "%dh";
 "limit.windowDays" = "%dd";
 "limit.resetDone" = "reset";
+"limit.asOf" = "as of %@";
 "spendLimit.title" = "Spend · %@";
 "limit.period.daily" = "daily";
 "limit.period.weekly" = "weekly";
@@ -77,9 +78,9 @@
 "settings.localDataNotice" = "Counts only local files on this Mac. Usage from other devices is not included.";
 "settings.claudeBridge" = "Claude limits";
 "settings.claudeBridge.notAvailable" = "Claude Code not found";
-"settings.claudeBridge.waiting" = "Shows after the next Claude Code response";
+"settings.claudeBridge.waiting" = "Shows after you use Claude Code in a terminal";
 "settings.claudeBridge.settingsUnreadable" = "~/.claude/settings.json could not be parsed, so it was left untouched.";
-"settings.claudeBridge.help" = "Claude Code reports its 5h / 7d limits only to the status line. This installs a small bridge script and points statusLine in ~/.claude/settings.json at it. Your previous status line keeps running, a backup of settings.json is kept in ~/.claude/token-jandi, and turning it off restores the previous setting. Pro / Max plans only.";
+"settings.claudeBridge.help" = "Claude Code reports its 5h / 7d limits only to the status line. This installs a small bridge script and points statusLine in ~/.claude/settings.json at it. Your previous status line keeps running, a backup of settings.json is kept in ~/.claude/token-jandi, and turning it off restores the previous setting. Pro / Max plans only. Only Claude Code in a terminal has a status line, so using just the desktop app does not update the limits.";
 "settings.claudeBridge.permissionDenied" = "No write access to the Claude folder";
 "folder.bridgeMessage" = "Token Jandi needs write access to your home folder to install the Claude limits bridge. Please select your home folder.";
 "settings.privacy" = "Privacy Policy";

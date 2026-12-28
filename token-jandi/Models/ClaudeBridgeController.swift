@@ -42,6 +42,13 @@ class ClaudeBridgeController: ObservableObject {
         isInstalled = installer.isInstalled
     }
 
+    /// Called when a view showing the bridge appears. Also brings a script installed by
+    /// an older version up to date; if that fails, the old one keeps working.
+    func viewDidAppear() {
+        try? installer.updateScriptIfNeeded()
+        refresh()
+    }
+
     func setEnabled(_ enabled: Bool) {
         perform(install: enabled, retryOnPermissionDenied: true)
     }

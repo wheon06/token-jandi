@@ -33,7 +33,7 @@ actor UsageLogStore {
 
         invalidateCacheIfTimeZoneChanged(calendar.timeZone.identifier)
 
-        var report = UsageParseReport()
+        var builder = UsageReportBuilder()
         var nextCache: [String: CachedFile] = [:]
         var filesToParse: [LogFileFingerprint] = []
 
@@ -54,7 +54,7 @@ actor UsageLogStore {
 
         for file in signature.files where file.kind != .codexThreadDatabase {
             if let cached = nextCache[file.path] {
-                report.merge(cached.parsed)
+                builder.add(cached.parsed)
             }
         }
 
@@ -63,13 +63,13 @@ actor UsageLogStore {
         // cached per file; the query itself is cheap.
         if let database = signature.files.first(where: { $0.kind == .codexThreadDatabase }) {
             let covered = UsageLogParser.codexThreadIDs(coveredBy: signature.files)
-            report.merge(parser.parseCodexThreadDatabase(database, excludingThreadIDs: covered))
+            builder.add(parser.parseCodexThreadDatabase(database, excludingThreadIDs: covered))
         }
 
         cache = nextCache
 
         let snapshot = Snapshot(
-            report: report,
+            report: builder.report(),
             hasAnyDataSource: parser.hasAnyDataSource,
             signature: signature,
             day: day

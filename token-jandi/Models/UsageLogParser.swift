@@ -101,21 +101,21 @@ nonisolated struct UsageLogParser {
     /// Parses every log file from scratch. Prefer `UsageLogStore` in the app, which
     /// caches per-file results; this is for one-off use and tests.
     func parseUsageReport() -> UsageParseReport {
-        var report = UsageParseReport()
+        var builder = UsageReportBuilder()
         let files = logFiles()
 
         for file in files where file.kind != .codexThreadDatabase {
             autoreleasepool {
-                report.merge(parse(file: file))
+                builder.add(parse(file: file))
             }
         }
 
         if let database = files.first(where: { $0.kind == .codexThreadDatabase }) {
             let covered = Self.codexThreadIDs(coveredBy: files)
-            report.merge(parseCodexThreadDatabase(database, excludingThreadIDs: covered))
+            builder.add(parseCodexThreadDatabase(database, excludingThreadIDs: covered))
         }
 
-        return report
+        return builder.report()
     }
 
     func parse(file: LogFileFingerprint) -> ParsedLogFile {
@@ -152,11 +152,11 @@ nonisolated struct UsageLogParser {
     // MARK: - Claude Code
 
     /// Claude Code writes one line per content block of an assistant message, and every
-    /// line of the same message repeats the same `usage`. Lines are therefore de-duplicated
-    /// by `(message.id, requestId)` so each API response is counted once.
+    /// line of the same message repeats its `usage`. Resuming or forking a session also
+    /// copies earlier messages into the new session's file. Usage is therefore keyed by
+    /// `(message.id, requestId)`, so each API response is counted once across all files.
     func parseClaudeSession(_ data: Data) -> ParsedLogFile {
         var result = ParsedLogFile()
-        var seenMessages = Set<String>()
 
         var reader = JSONLineReader()
         let handle: ([String: Any]) -> Void = { json in
@@ -166,12 +166,6 @@ nonisolated struct UsageLogParser {
                   let timestamp = json["timestamp"] as? String,
                   let date = parseISO8601(timestamp) else { return }
 
-            if let messageID = message["id"] as? String {
-                let requestID = json["requestId"] as? String ?? ""
-                let key = "\(messageID)|\(requestID)"
-                guard seenMessages.insert(key).inserted else { return }
-            }
-
             let totals = UsageTotals(
                 inputTokens: intValue(usage["input_tokens"]) ?? 0,
                 outputTokens: intValue(usage["output_tokens"]) ?? 0,
@@ -180,7 +174,16 @@ nonisolated struct UsageLogParser {
             )
             guard totals.hasUsage else { return }
 
-            result.add(totals, source: .claude, on: calendar.startOfDay(for: date))
+            let day = calendar.startOfDay(for: date)
+            if let messageID = message["id"] as? String {
+                let requestID = json["requestId"] as? String ?? ""
+                result.add(
+                    ResponseUsage(source: .claude, date: date, day: day, totals: totals),
+                    key: "claude|\(messageID)|\(requestID)"
+                )
+            } else {
+                result.add(totals, source: .claude, on: day)
+            }
         }
         reader.feed(data, handle)
         reader.finish(handle)
@@ -321,14 +324,27 @@ nonisolated struct UsageLogParser {
     }
 }
 
-/// Incremental Codex rollout parser. Codex emits a `token_count` event after each
-/// model request. `last_token_usage` is the per-request delta, which is what gets
-/// summed; `total_token_usage` is the session's running total and only serves as a
-/// fallback. A `token_count` whose `info` is identical to the previous one carries no
-/// new request (for example a rate-limit refresh) and is skipped.
+/// Incremental Codex rollout parser. Codex has recorded usage in two ways:
+///
+/// - `token_usage_record` (Codex 0.153 and later): one line per model response, with
+///   that response's `usage` and a unique `response_id`.
+/// - `token_count` events: `last_token_usage` is the per-request delta, which is what
+///   gets summed; `total_token_usage` is the session's running total and only serves as
+///   a fallback. An event whose `info` is identical to the previous one carries no new
+///   request (for example a rate-limit refresh) and is skipped.
+///
+/// Newer rollouts hold both, with the record written just before its `token_count`, so
+/// `token_count` usage only counts until the first record. A session that was started
+/// by an older Codex and continued by a newer one is covered by one after the other.
+///
+/// Subagent threads start with a copy of their parent's `token_count` events, stamped
+/// with the time of the copy. Events are therefore keyed by their numbers within the
+/// session tree, and `UsageReportBuilder` keeps only the earliest one.
 nonisolated struct CodexSessionParser {
     let calendar: Calendar
     private(set) var result = ParsedLogFile()
+    private var sessionTreeID: String?
+    private var hasUsageRecords = false
     private var previousInfo: NSDictionary?
     private var previousCumulativeTotal = 0
 
@@ -337,12 +353,36 @@ nonisolated struct CodexSessionParser {
     }
 
     mutating func consume(_ json: [String: Any]) {
-        guard json["type"] as? String == "event_msg",
-              let payload = json["payload"] as? [String: Any],
-              payload["type"] as? String == "token_count",
-              let timestamp = json["timestamp"] as? String,
-              let date = ISO8601Parsing.date(from: timestamp) else { return }
+        guard let payload = json["payload"] as? [String: Any] else { return }
 
+        switch json["type"] as? String {
+        case "session_meta":
+            // Only the first one describes this file.
+            guard sessionTreeID == nil else { return }
+            let keys = ["session_id", "forked_from_id", "parent_thread_id", "id"]
+            sessionTreeID = keys.lazy.compactMap { payload[$0] as? String }.first
+        case "token_usage_record":
+            guard let date = Self.date(of: json) else { return }
+            consumeUsageRecord(payload, date: date)
+        case "event_msg" where payload["type"] as? String == "token_count":
+            guard let date = Self.date(of: json) else { return }
+            consumeTokenCount(payload, date: date)
+        default:
+            return
+        }
+    }
+
+    private mutating func consumeUsageRecord(_ payload: [String: Any], date: Date) {
+        guard let responseID = payload["response_id"] as? String,
+              let usage = payload["usage"] as? [String: Any] else { return }
+
+        hasUsageRecords = true
+        let totals = Self.totals(from: usage)
+        guard totals.hasUsage else { return }
+        result.add(response(totals, at: date), key: "codex|response|\(responseID)")
+    }
+
+    private mutating func consumeTokenCount(_ payload: [String: Any], date: Date) {
         if let rateLimits = payload["rate_limits"] as? [String: Any] {
             let status = CodexRateLimitStatus(
                 capturedAt: date,
@@ -351,9 +391,7 @@ nonisolated struct CodexSessionParser {
                 secondary: Self.parseWindow(rateLimits["secondary"]),
                 rateLimitReachedType: rateLimits["rate_limit_reached_type"] as? String
             )
-            if result.codexRateLimitStatus.map({ status.capturedAt > $0.capturedAt }) ?? true {
-                result.codexRateLimitStatus = status
-            }
+            result.codexRateLimitStatus = CodexRateLimitStatus.preferred(result.codexRateLimitStatus, status)
         }
 
         guard let info = payload["info"] as? [String: Any] else { return }
@@ -361,25 +399,48 @@ nonisolated struct CodexSessionParser {
         guard infoDictionary != previousInfo else { return }
         previousInfo = infoDictionary
 
-        let cumulativeTotal = (info["total_token_usage"] as? [String: Any])
-            .flatMap { ISO8601Parsing.intValue($0["total_tokens"]) }
+        let last = info["last_token_usage"] as? [String: Any]
+        let cumulative = info["total_token_usage"] as? [String: Any]
+        let cumulativeTotal = cumulative.flatMap { ISO8601Parsing.intValue($0["total_tokens"]) }
         defer {
             if let cumulativeTotal {
                 previousCumulativeTotal = cumulativeTotal
             }
         }
 
-        let totals: UsageTotals
-        if let last = info["last_token_usage"] as? [String: Any] {
+        var totals: UsageTotals
+        if let last {
             totals = Self.totals(from: last)
         } else if let cumulativeTotal {
             totals = UsageTotals(outputTokens: max(cumulativeTotal - previousCumulativeTotal, 0))
         } else {
             return
         }
-
         guard totals.hasUsage else { return }
-        result.add(totals, source: .codex, on: calendar.startOfDay(for: date))
+
+        if hasUsageRecords {
+            // Already counted through its record. The empty entry stays so that a copy of
+            // this event in a subagent's file is recognized as one.
+            totals = UsageTotals()
+        }
+
+        let numbers = [last, cumulative].map { Self.signature(of: $0) }.joined(separator: "|")
+        result.add(response(totals, at: date), key: "codex|\(sessionTreeID ?? "")|\(numbers)")
+    }
+
+    private func response(_ totals: UsageTotals, at date: Date) -> ResponseUsage {
+        ResponseUsage(source: .codex, date: date, day: calendar.startOfDay(for: date), totals: totals)
+    }
+
+    private static func date(of json: [String: Any]) -> Date? {
+        (json["timestamp"] as? String).flatMap(ISO8601Parsing.date(from:))
+    }
+
+    private static func signature(of usage: [String: Any]?) -> String {
+        guard let usage else { return "-" }
+        return ["input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "total_tokens"]
+            .map { ISO8601Parsing.intValue(usage[$0]).map(String.init) ?? "" }
+            .joined(separator: ",")
     }
 
     private static func totals(from usage: [String: Any]) -> UsageTotals {
@@ -455,7 +516,33 @@ nonisolated func realHomeDirectoryURL() -> URL {
 
 // MARK: - Results
 
+/// Usage of one model response. Its key identifies the response across log files.
+nonisolated struct ResponseUsage: Equatable {
+    let source: UsageProvider
+    let date: Date
+    let day: Date
+    let totals: UsageTotals
+
+    /// Combines two log entries for the same response.
+    func merged(with other: ResponseUsage) -> ResponseUsage {
+        let (original, copy) = other.date < date ? (other, self) : (self, other)
+        switch source {
+        case .claude:
+            // A line written while the response was still streaming holds a lower count.
+            let final = copy.totals.totalTokens > original.totals.totalTokens ? copy : original
+            return ResponseUsage(source: source, date: original.date, day: original.day, totals: final.totals)
+        case .codex:
+            // The original decides, even when it is empty: its usage is then counted
+            // through a `token_usage_record`.
+            return original
+        }
+    }
+}
+
 nonisolated struct ParsedLogFile: Equatable {
+    /// Usage that can be identified, and so de-duplicated against other files.
+    var responses: [String: ResponseUsage] = [:]
+    /// Usage without an identity; always added up.
     var dailyUsage: [Date: DailyUsageData] = [:]
     var codexRateLimitStatus: CodexRateLimitStatus?
     var claudeRateLimitStatus: ClaudeRateLimitStatus?
@@ -464,6 +551,31 @@ nonisolated struct ParsedLogFile: Equatable {
 
     mutating func add(_ usage: UsageTotals, source: UsageProvider, on day: Date) {
         dailyUsage[day, default: DailyUsageData(date: day)].add(usage, source: source)
+    }
+
+    mutating func add(_ response: ResponseUsage, key: String) {
+        responses.merge([key: response]) { $0.merged(with: $1) }
+    }
+}
+
+/// Combines parsed files into one report, counting a response that appears in several
+/// files once.
+nonisolated struct UsageReportBuilder {
+    private var partial = UsageParseReport()
+    private var responses: [String: ResponseUsage] = [:]
+
+    mutating func add(_ file: ParsedLogFile) {
+        partial.merge(file)
+        responses.merge(file.responses) { $0.merged(with: $1) }
+    }
+
+    func report() -> UsageParseReport {
+        var report = partial
+        for response in responses.values where response.totals.hasUsage {
+            report.dailyUsage[response.day, default: DailyUsageData(date: response.day)]
+                .add(response.totals, source: response.source)
+        }
+        return report
     }
 }
 
@@ -480,11 +592,11 @@ nonisolated struct UsageParseReport: Equatable {
     var claudePlan: ClaudeAccountPlan?
     var codexDatabaseFallback: CodexDatabaseFallback?
 
-    mutating func merge(_ file: ParsedLogFile) {
+    /// Merges everything except `file.responses`; see `UsageReportBuilder`.
+    fileprivate mutating func merge(_ file: ParsedLogFile) {
         mergeDailyUsage(file.dailyUsage, into: &dailyUsage)
-        if let status = file.codexRateLimitStatus,
-           codexRateLimitStatus.map({ status.capturedAt > $0.capturedAt }) ?? true {
-            codexRateLimitStatus = status
+        if let status = file.codexRateLimitStatus {
+            codexRateLimitStatus = CodexRateLimitStatus.preferred(codexRateLimitStatus, status)
         }
         if let status = file.claudeRateLimitStatus,
            claudeRateLimitStatus.map({ status.capturedAt > $0.capturedAt }) ?? true {
@@ -575,6 +687,16 @@ nonisolated struct CodexRateLimitStatus: Equatable {
 
     var hasLimits: Bool {
         primary != nil || secondary != nil
+    }
+
+    /// The status to show. Codex now and then reports `rate_limits` without any window;
+    /// such a report must not hide the last one that had them. Otherwise the newer wins.
+    static func preferred(_ current: CodexRateLimitStatus?, _ new: CodexRateLimitStatus) -> CodexRateLimitStatus {
+        guard let current else { return new }
+        if current.hasLimits != new.hasLimits {
+            return new.hasLimits ? new : current
+        }
+        return new.capturedAt > current.capturedAt ? new : current
     }
 
     /// "Team", "Plus", … from Codex's `plan_type`.
